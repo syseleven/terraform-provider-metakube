@@ -234,6 +234,40 @@ func TestPatchOpenstackIPv6(t *testing.T) {
 	}
 }
 
+func TestCNIPluginNonePreserved(t *testing.T) {
+	ctx := context.Background()
+	input := &models.ClusterSpec{
+		Version:   "1.32.0",
+		CniPlugin: &models.CNIPluginSettings{Type: "none"},
+	}
+
+	resourceModel := ClusterModel{}
+	diags := metakubeResourceClusterFlattenSpec(ctx, &resourceModel, input)
+	if diags.HasError() {
+		t.Fatal(diags)
+	}
+
+	spec, ok := getClusterSpecModel(ctx, &resourceModel)
+	if !ok {
+		t.Fatal("spec was not flattened")
+	}
+	if spec.CNIPlugin.IsNull() {
+		t.Fatal("expected cni_plugin with type none to be preserved")
+	}
+	cni := objectModel[CNIPluginModel](t, spec.CNIPlugin)
+	if got := cni.Type.ValueString(); got != "none" {
+		t.Fatalf("cni_plugin.type = %q, want %q", got, "none")
+	}
+	if !cni.Cilium.IsNull() {
+		t.Fatalf("expected cni_plugin.cilium to be null, got %#v", cni.Cilium)
+	}
+
+	output := metakubeResourceClusterExpandSpec(ctx, &resourceModel, "dc-1", func(string) bool { return true })
+	if output.CniPlugin == nil || string(output.CniPlugin.Type) != "none" {
+		t.Fatalf("unexpected expanded cni plugin: %#v", output.CniPlugin)
+	}
+}
+
 func TestCiliumBPFLbSockHostnsOnlyConversion(t *testing.T) {
 	ctx := context.Background()
 	input := &models.ClusterSpec{
